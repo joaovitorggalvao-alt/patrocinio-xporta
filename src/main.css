@@ -1,0 +1,29 @@
+ @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap');
+
+ body {
+     font-family: 'Inter', sans-serif;
+ }
+
+ .font-display {
+     font-family: 'Space Grotesk', sans-serif;
+ }
+
+ .font-mono {
+     font-family: 'JetBrains Mono', monospace;
+ }
+
+ input,
+ select,
+ textarea {
+     outline: none;
+ }
+
+ ::-webkit-scrollbar {
+     width: 8px;
+     height: 8px;
+ }
+
+ ::-webkit-scrollbar-thumb {
+     background: #2B3242;
+     border-radius: 8px;
+ }

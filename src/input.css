@@ -1,0 +1,17 @@
+@import "tailwindcss";
+@theme {
+     --color-ink: #10131A; 
+     --color-surface: #1A1F2B; 
+     --color-surface2: #232937;
+     --color-line: #2B3242;
+     --color-lineStrong: #3A4256;
+     --color-muted: #8A93A6;
+     --color-gold: #D4A537;
+     --color-green: #34D399;
+     --color-amber: #F5A623;
+     --color-slate: #7C8698;
+     --color-red: #EF4444;
+     --font-display: "Space Grotesk", sans-serif; --font-body: "Inter", sans-serif; --font-mono: "JetBrains Mono", monospace; 
+}
+            
+    
