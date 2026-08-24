@@ -6,28 +6,28 @@ const SUPABASE_ANON_KEY = 'sb_publishable_6Ji6TdUnMA4tSzxT_PZMKw_oHpD61Sb';
 supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
 const STATUS = {
-    nao_contatado: { label: 'Não contatado', text: 'text-slate', bg: 'bg-slate/15' },
-    aguardando: { label: 'Aguardando resposta', text: 'text-amber', bg: 'bg-amber/15' },
-    confirmado: { label: 'Confirmado', text: 'text-green', bg: 'bg-green/15' },
-    recusado: { label: 'Não vai patrocinar', text: 'text-red', bg: 'bg-red/15' },
+  nao_contatado: { label: 'Não contatado', text: 'text-slate', bg: 'bg-slate/15' },
+  aguardando: { label: 'Aguardando resposta', text: 'text-amber', bg: 'bg-amber/15' },
+  confirmado: { label: 'Confirmado', text: 'text-green', bg: 'bg-green/15' },
+  recusado: { label: 'Não vai patrocinar', text: 'text-red', bg: 'bg-red/15' },
 };
 const BAR_COLOR = { nao_contatado: 'bg-slate', aguardando: 'bg-amber', confirmado: 'bg-green', recusado: 'bg-red' };
 const DOT_COLOR = BAR_COLOR;
 
 let state = {
-    loaded: false,
-    session: null,
-    profile: null,
-    authError: '',
-    sponsors: [],
-    plans: [],
-    team: [],
-    eventName: 'Nome do Evento',
-    tab: 'equipe',
-    filter: 'todos',
-    search: '',
-    editingSponsor: null,
-    fullPlans: [],
+  loaded: false,
+  session: null,
+  profile: null,
+  authError: '',
+  sponsors: [],
+  plans: [],
+  team: [],
+  eventName: 'Nome do Evento',
+  tab: 'equipe',
+  filter: 'todos',
+  search: '',
+  editingSponsor: null,
+  fullPlans: [],
 };
 
 function fmtMoney(v) { return 'R$ ' + Number(v || 0).toLocaleString('pt-BR'); }
@@ -41,78 +41,78 @@ const btnSecondary = "bg-surface2 border border-line text-white text-sm px-4 py-
 const btnGhost = "text-muted text-xs px-2 py-1 rounded hover:text-white hover:bg-surface2";
 
 async function init() {
-    const { data: { session } } = await supabase.auth.getSession();
-    state.session = session;
-    if (session) { await loadProfileAndData(); }
-    state.loaded = true;
-    render();
+  const { data: { session } } = await supabase.auth.getSession();
+  state.session = session;
+  if (session) { await loadProfileAndData(); }
+  state.loaded = true;
+  render();
 
-    supabase.auth.onAuthStateChange(async (event, session) => {
-        state.session = session;
-        if (session && !state.profile) { await loadProfileAndData(); render(); }
-        if (!session) { state.profile = null; state.sponsors = []; state.plans = []; render(); }
-    });
+  supabase.auth.onAuthStateChange(async (event, session) => {
+    state.session = session;
+    if (session && !state.profile) { await loadProfileAndData(); render(); }
+    if (!session) { state.profile = null; state.sponsors = []; state.plans = []; render(); }
+  });
 }
 
 async function loadProfileAndData() {
-    try {
-        const { data: profile, error: pErr } = await supabase
-            .from('profiles').select('*').eq('id', state.session.user.id).single();
-        if (pErr) throw pErr;
-        state.profile = profile;
-        await Promise.all([loadSponsors(), loadPlansPublic(), loadSettings(), loadTeam()]);
-        if (profile.role === 'coordenador') { await loadFullPlans(); }
-    } catch (e) {
-        console.error('Erro ao carregar dados', e);
-        state.authError = 'Não foi possível carregar seu perfil. Fale com o coordenador.';
-    }
+  try {
+    const { data: profile, error: pErr } = await supabase
+      .from('profiles').select('*').eq('id', state.session.user.id).single();
+    if (pErr) throw pErr;
+    state.profile = profile;
+    await Promise.all([loadSponsors(), loadPlansPublic(), loadSettings(), loadTeam()]);
+    if (profile.role === 'coordenador') { await loadFullPlans(); }
+  } catch (e) {
+    console.error('Erro ao carregar dados', e);
+    state.authError = 'Não foi possível carregar seu perfil. Fale com o coordenador.';
+  }
 }
 
 async function loadSponsors() {
-    const { data, error } = await supabase.from('sponsors').select('*').order('updated_at', { ascending: false });
-    if (!error) state.sponsors = data || [];
+  const { data, error } = await supabase.from('sponsors').select('*').order('updated_at', { ascending: false });
+  if (!error) state.sponsors = data || [];
 }
 async function loadPlansPublic() {
-    const { data, error } = await supabase.from('plans_public').select('*');
-    if (!error) state.plans = data || [];
+  const { data, error } = await supabase.from('plans_public').select('*');
+  if (!error) state.plans = data || [];
 }
 async function loadFullPlans() {
-    const { data, error } = await supabase.from('plans').select('*');
-    if (!error) state.fullPlans = data || [];
+  const { data, error } = await supabase.from('plans').select('*');
+  if (!error) state.fullPlans = data || [];
 }
 async function loadSettings() {
-    const { data, error } = await supabase.from('settings').select('*').eq('id', 1).single();
-    if (!error && data) state.eventName = data.event_name;
+  const { data, error } = await supabase.from('settings').select('*').eq('id', 1).single();
+  if (!error && data) state.eventName = data.event_name;
 }
 async function loadTeam() {
-    const { data, error } = await supabase.from('profiles').select('name');
-    if (!error) state.team = (data || []).map(p => p.name).filter(Boolean);
+  const { data, error } = await supabase.from('profiles').select('name');
+  if (!error) state.team = (data || []).map(p => p.name).filter(Boolean);
 }
 
 async function login(email, password) {
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
-    if (error) { state.authError = 'E-mail ou senha incorretos.'; render(); return; }
-    state.authError = '';
-    await loadProfileAndData();
-    render();
+  const { error } = await supabase.auth.signInWithPassword({ email, password });
+  if (error) { state.authError = 'E-mail ou senha incorretos.'; render(); return; }
+  state.authError = '';
+  await loadProfileAndData();
+  render();
 }
 async function logout() {
-    await supabase.auth.signOut();
-    state.profile = null; state.tab = 'equipe';
-    render();
+  await supabase.auth.signOut();
+  state.profile = null; state.tab = 'equipe';
+  render();
 }
 
 function render() {
-    const app = document.getElementById('app');
-    if (!state.loaded) { app.innerHTML = '<div class="text-center text-muted py-20">Carregando...</div>'; return; }
-    if (!state.session || !state.profile) { renderLogin(app); return; }
+  const app = document.getElementById('app');
+  if (!state.loaded) { app.innerHTML = '<div class="text-center text-muted py-20">Carregando...</div>'; return; }
+  if (!state.session || !state.profile) { renderLogin(app); return; }
 
-    const counts = { nao_contatado: 0, aguardando: 0, confirmado: 0, recusado: 0 };
-    state.sponsors.forEach(s => counts[s.status]++);
-    const total = state.sponsors.length || 1;
-    const isCoord = state.profile.role === 'coordenador';
+  const counts = { nao_contatado: 0, aguardando: 0, confirmado: 0, recusado: 0 };
+  state.sponsors.forEach(s => counts[s.status]++);
+  const total = state.sponsors.length || 1;
+  const isCoord = state.profile.role === 'coordenador';
 
-    app.innerHTML = `
+  app.innerHTML = `
     <div class="flex justify-between items-end gap-6 flex-wrap mb-7">
       <div>
         <h1 class="font-display font-bold text-2xl tracking-tight">${escapeHtml(state.eventName)}</h1>
@@ -144,17 +144,17 @@ function render() {
     <div id="tabContent"></div>
   `;
 
-    document.getElementById('logoutBtn').addEventListener('click', logout);
-    app.querySelectorAll('.tab-btn').forEach(b => b.addEventListener('click', () => { state.tab = b.dataset.tab; render(); }));
+  document.getElementById('logoutBtn').addEventListener('click', logout);
+  app.querySelectorAll('.tab-btn').forEach(b => b.addEventListener('click', () => { state.tab = b.dataset.tab; render(); }));
 
-    if (state.tab === 'coord' && isCoord) renderCoord();
-    else renderEquipe();
+  if (state.tab === 'coord' && isCoord) renderCoord();
+  else renderEquipe();
 
-    if (state.editingSponsor !== null) renderModal();
+  if (state.editingSponsor !== null) renderModal();
 }
 
 function renderLogin(app) {
-    app.innerHTML = `
+  app.innerHTML = `
     <div class="max-w-sm mx-auto mt-24">
       <h1 class="font-display font-bold text-xl text-center mb-1">Painel de Patrocínio</h1>
       <p class="text-muted text-sm text-center mb-6">Entre com seu e-mail e senha</p>
@@ -165,53 +165,95 @@ function renderLogin(app) {
       <p class="text-muted text-xs text-center mt-4">Não tem acesso? Fale com o coordenador do evento.</p>
     </div>
   `;
-    const doLogin = () => {
-        const email = document.getElementById('loginEmail').value.trim();
-        const pass = document.getElementById('loginPass').value;
-        if (!email || !pass) { state.authError = 'Preencha e-mail e senha.'; render(); return; }
-        login(email, pass);
-    };
-    document.getElementById('loginBtn').addEventListener('click', doLogin);
-    document.getElementById('loginPass').addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
+  const doLogin = () => {
+    const email = document.getElementById('loginEmail').value.trim();
+    const pass = document.getElementById('loginPass').value;
+    if (!email || !pass) { state.authError = 'Preencha e-mail e senha.'; render(); return; }
+    login(email, pass);
+  };
+  document.getElementById('loginBtn').addEventListener('click', doLogin);
+  document.getElementById('loginPass').addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
 }
 
 function renderEquipe() {
-    const el = document.getElementById('tabContent');
-    const q = state.search.toLowerCase();
-    const isCoord = state.profile.role === 'coordenador';
-    let list = state.sponsors.filter(s => {
-        const matchesFilter = state.filter === 'todos' || s.status === state.filter;
-        const matchesSearch = !q || s.name.toLowerCase().includes(q) || (s.company || '').toLowerCase().includes(q);
-        return matchesFilter && matchesSearch;
-    });
+  const el = document.getElementById('tabContent');
+  if (!el) return;
 
-    el.innerHTML = `
+  // Renderiza a estrutura fixa (Input e Filtros)
+  el.innerHTML = `
     <div class="flex justify-between items-center gap-3 flex-wrap mb-4">
       <div class="flex gap-2 flex-wrap items-center">
-        <input id="searchInput" class="${inputCls} w-52" placeholder="Buscar por nome ou empresa" value="${escapeHtml(state.search)}">
+        <input id="searchInput" class="${inputCls} w-52" placeholder="Buscar por nome ou empresa" value="${escapeHtml(state.search || '')}">
         <button data-filter="todos" class="chip-btn text-xs px-3 py-1.5 rounded-full border ${state.filter === 'todos' ? 'border-lineStrong text-white bg-surface' : 'border-line text-muted'}">Todos</button>
         ${Object.keys(STATUS).map(k => `<button data-filter="${k}" class="chip-btn text-xs px-3 py-1.5 rounded-full border ${state.filter === k ? 'border-lineStrong text-white bg-surface' : 'border-line text-muted'}">${STATUS[k].label}</button>`).join('')}
       </div>
       <button id="addSponsorBtn" class="${btnPrimary}">+ Novo contato</button>
     </div>
-    <div id="sponsorList" class="space-y-2">
-      ${list.length === 0 ? '<div class="text-center text-muted py-12 border border-dashed border-line rounded-xl text-sm">Nenhum patrocinador encontrado.</div>' : list.map(s => sponsorRowHtml(s, isCoord)).join('')}
-    </div>
+    <div id="sponsorList" class="space-y-2"></div>
   `;
 
-    document.getElementById('searchInput').addEventListener('input', e => { state.search = e.target.value; renderEquipe(); });
-    el.querySelectorAll('.chip-btn').forEach(c => c.addEventListener('click', () => { state.filter = c.dataset.filter; renderEquipe(); }));
-    document.getElementById('addSponsorBtn').addEventListener('click', () => { state.editingSponsor = { id: null, name: '', company: '', phone: '', email: '', status: 'nao_contatado', plan_id: '', responsible: state.profile.name || '', notes: '' }; render(); });
-    el.querySelectorAll('.sponsor-row').forEach(r => r.addEventListener('click', () => {
-        const s = state.sponsors.find(x => x.id === r.dataset.id);
+  // Função interna encarregada de filtrar e atualizar SOMENTE a lista
+  function updateListOnly() {
+    const listEl = document.getElementById('sponsorList');
+    if (!listEl) return;
+
+    const q = (state.search || '').toLowerCase();
+    const isCoord = state.profile?.role === 'coordenador';
+    const sponsorsArray = Array.isArray(state.sponsors) ? state.sponsors : [];
+
+    const list = sponsorsArray.filter(s => {
+      const matchesFilter = !state.filter || state.filter === 'todos' || s.status === state.filter;
+      const matchesSearch = !q || (s.name || '').toLowerCase().includes(q) || (s.company || '').toLowerCase().includes(q);
+      return matchesFilter && matchesSearch;
+    });
+
+    listEl.innerHTML = list.length === 0
+      ? '<div class="text-center text-muted py-12 border border-dashed border-line rounded-xl text-sm">Nenhum patrocinador encontrado.</div>'
+      : list.map(s => sponsorRowHtml(s, isCoord)).join('');
+
+    // Re-aplica os eventos de clique nas linhas filtradas
+    listEl.querySelectorAll('.sponsor-row').forEach(r => r.addEventListener('click', () => {
+      const s = state.sponsors?.find(x => x.id === r.dataset.id);
+      if (s) {
         state.editingSponsor = Object.assign({}, s);
         render();
+      }
     }));
+  }
+
+  // Preenche a lista inicialmente
+  updateListOnly();
+
+  // Evento da busca: atualiza o estado e filtra SEM re-renderizar o input de busca
+  const input = document.getElementById('searchInput');
+  if (input) {
+    input.addEventListener('input', e => {
+      state.search = e.target.value;
+      updateListOnly();
+    });
+  }
+
+  // Evento dos botões de filtro
+  el.querySelectorAll('.chip-btn').forEach(c => c.addEventListener('click', () => {
+    state.filter = c.dataset.filter;
+    renderEquipe();
+  }));
+
+  // Evento do botão de novo contato
+  document.getElementById('addSponsorBtn')?.addEventListener('click', () => {
+    state.editingSponsor = {
+      id: null, name: '', company: '', phone: '', email: '',
+      status: 'nao_contatado', plan_id: '',
+      responsible: state.profile?.name || '', notes: ''
+    };
+    render();
+  });
 }
 
+
 function sponsorRowHtml(s, isCoord) {
-    const st = STATUS[s.status];
-    return `
+  const st = STATUS[s.status];
+  return `
     <div data-id="${s.id}" class="sponsor-row bg-surface border border-line rounded-xl p-4 cursor-pointer hover:border-lineStrong transition-colors">
       <div class="flex justify-between items-center gap-3">
         <div>
@@ -229,15 +271,40 @@ function sponsorRowHtml(s, isCoord) {
   `;
 }
 
-function renderModal() {
-    const overlay = document.createElement('div');
-    overlay.id = 'modalOverlay';
-    overlay.className = 'fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-5';
-    const s = state.editingSponsor;
-    const isNew = s.id === null;
-    const isCoord = state.profile.role === 'coordenador';
+function renderSponsorList() {
+  const listEl = document.getElementById('sponsorList');
+  if (!listEl) return;
 
-    overlay.innerHTML = `
+  const q = state.search.toLowerCase();
+  const isCoord = state.profile.role === 'coordenador';
+
+  const list = state.sponsors.filter(s => {
+    const matchesFilter = state.filter === 'todos' || s.status === state.filter;
+    const matchesSearch = !q || s.name.toLowerCase().includes(q) || (s.company || '').toLowerCase().includes(q);
+    return matchesFilter && matchesSearch;
+  });
+
+  listEl.innerHTML = list.length === 0
+    ? '<div class="text-center text-muted py-12 border border-dashed border-line rounded-xl text-sm">Nenhum patrocinador encontrado.</div>'
+    : list.map(s => sponsorRowHtml(s, isCoord)).join('');
+
+  // Reanexa o evento de clique nos cards
+  listEl.querySelectorAll('.sponsor-row').forEach(r => r.addEventListener('click', () => {
+    const s = state.sponsors.find(x => x.id === r.dataset.id);
+    state.editingSponsor = Object.assign({}, s);
+    render();
+  }));
+}
+
+function renderModal() {
+  const overlay = document.createElement('div');
+  overlay.id = 'modalOverlay';
+  overlay.className = 'fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-5';
+  const s = state.editingSponsor;
+  const isNew = s.id === null;
+  const isCoord = state.profile.role === 'coordenador';
+
+  overlay.innerHTML = `
     <div class="bg-surface border border-line rounded-2xl p-6 w-full max-w-md max-h-[88vh] overflow-y-auto">
       <h3 class="font-display text-lg font-semibold mb-4">${isNew ? 'Novo contato' : 'Editar contato'}</h3>
       <div class="mb-3"><label class="block text-xs text-muted mb-1.5 font-medium">Nome</label><input id="f_name" class="${inputCls}" value="${escapeHtml(s.name)}" placeholder="Nome do contato"></div>
@@ -269,62 +336,62 @@ function renderModal() {
       </div>
     </div>
   `;
-    document.body.appendChild(overlay);
+  document.body.appendChild(overlay);
 
-    overlay.addEventListener('click', e => { if (e.target.id === 'modalOverlay') { closeModal(); } });
-    document.getElementById('cancelBtn').addEventListener('click', closeModal);
-    if (!isNew && isCoord) document.getElementById('deleteBtn').addEventListener('click', async () => {
-        const { error } = await supabase.from('sponsors').delete().eq('id', s.id);
-        if (error) { alert('Não foi possível excluir: ' + error.message); return; }
-        await loadSponsors();
-        closeModal();
-    });
-    document.getElementById('saveBtn').addEventListener('click', async () => {
-        const name = document.getElementById('f_name').value.trim();
-        if (!name) { alert('Informe o nome do contato.'); return; }
-        const payload = {
-            name,
-            company: document.getElementById('f_company').value.trim(),
-            phone: document.getElementById('f_phone').value.trim(),
-            email: document.getElementById('f_email').value.trim(),
-            status: document.getElementById('f_status').value,
-            plan_id: document.getElementById('f_plan').value || null,
-            responsible: document.getElementById('f_responsible').value.trim(),
-            notes: document.getElementById('f_notes').value.trim(),
-            updated_at: new Date().toISOString()
-        };
-        let error;
-        if (isNew) {
-            ({ error } = await supabase.from('sponsors').insert(payload));
-        } else {
-            ({ error } = await supabase.from('sponsors').update(payload).eq('id', s.id));
-        }
-        if (error) { alert('Não foi possível salvar: ' + error.message); return; }
-        await loadSponsors();
-        closeModal();
-    });
+  overlay.addEventListener('click', e => { if (e.target.id === 'modalOverlay') { closeModal(); } });
+  document.getElementById('cancelBtn').addEventListener('click', closeModal);
+  if (!isNew && isCoord) document.getElementById('deleteBtn').addEventListener('click', async () => {
+    const { error } = await supabase.from('sponsors').delete().eq('id', s.id);
+    if (error) { alert('Não foi possível excluir: ' + error.message); return; }
+    await loadSponsors();
+    closeModal();
+  });
+  document.getElementById('saveBtn').addEventListener('click', async () => {
+    const name = document.getElementById('f_name').value.trim();
+    if (!name) { alert('Informe o nome do contato.'); return; }
+    const payload = {
+      name,
+      company: document.getElementById('f_company').value.trim(),
+      phone: document.getElementById('f_phone').value.trim(),
+      email: document.getElementById('f_email').value.trim(),
+      status: document.getElementById('f_status').value,
+      plan_id: document.getElementById('f_plan').value || null,
+      responsible: document.getElementById('f_responsible').value.trim(),
+      notes: document.getElementById('f_notes').value.trim(),
+      updated_at: new Date().toISOString()
+    };
+    let error;
+    if (isNew) {
+      ({ error } = await supabase.from('sponsors').insert(payload));
+    } else {
+      ({ error } = await supabase.from('sponsors').update(payload).eq('id', s.id));
+    }
+    if (error) { alert('Não foi possível salvar: ' + error.message); return; }
+    await loadSponsors();
+    closeModal();
+  });
 }
 
 function closeModal() {
-    const o = document.getElementById('modalOverlay');
-    if (o) o.remove();
-    state.editingSponsor = null;
-    render();
+  const o = document.getElementById('modalOverlay');
+  if (o) o.remove();
+  state.editingSponsor = null;
+  render();
 }
 
 function renderCoord() {
-    const el = document.getElementById('tabContent');
-    const confirmed = state.sponsors.filter(s => s.status === 'confirmado');
-    const fullPlanValue = id => { const p = state.fullPlans.find(x => x.id === id); return p ? p.value : 0; };
-    const totalConfirmed = confirmed.reduce((sum, s) => sum + fullPlanValue(s.plan_id), 0);
-    const byPlan = state.fullPlans.map(p => {
-        const list = confirmed.filter(s => s.plan_id === p.id);
-        return { plan: p, count: list.length, total: list.length * p.value };
-    });
-    const counts = { nao_contatado: 0, aguardando: 0, confirmado: 0, recusado: 0 };
-    state.sponsors.forEach(s => counts[s.status]++);
+  const el = document.getElementById('tabContent');
+  const confirmed = state.sponsors.filter(s => s.status === 'confirmado');
+  const fullPlanValue = id => { const p = state.fullPlans.find(x => x.id === id); return p ? p.value : 0; };
+  const totalConfirmed = confirmed.reduce((sum, s) => sum + fullPlanValue(s.plan_id), 0);
+  const byPlan = state.fullPlans.map(p => {
+    const list = confirmed.filter(s => s.plan_id === p.id);
+    return { plan: p, count: list.length, total: list.length * p.value };
+  });
+  const counts = { nao_contatado: 0, aguardando: 0, confirmado: 0, recusado: 0 };
+  state.sponsors.forEach(s => counts[s.status]++);
 
-    el.innerHTML = `
+  el.innerHTML = `
     <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-7">
       <div class="bg-surface border border-line rounded-xl p-4"><div class="text-xs text-muted mb-1.5">Total confirmado</div><div class="font-display text-2xl font-bold font-mono">${fmtMoney(totalConfirmed)}</div></div>
       <div class="bg-surface border border-line rounded-xl p-4"><div class="text-xs text-muted mb-1.5">Patrocinadores confirmados</div><div class="font-display text-2xl font-bold font-mono">${confirmed.length}</div></div>
@@ -342,13 +409,13 @@ function renderCoord() {
 
     <div class="text-sm font-semibold mb-3 mt-7">Confirmados</div>
     ${confirmed.length === 0 ? '<div class="text-center text-muted py-12 border border-dashed border-line rounded-xl text-sm">Nenhum patrocinador confirmado ainda.</div>' :
-            confirmed.sort((a, b) => fullPlanValue(b.plan_id) - fullPlanValue(a.plan_id)).map(s => `
+      confirmed.sort((a, b) => fullPlanValue(b.plan_id) - fullPlanValue(a.plan_id)).map(s => `
         <div class="flex justify-between items-center bg-surface border border-line rounded-lg px-3.5 py-2.5 mb-1.5 text-xs">
           <span>${escapeHtml(s.name)} <span class="text-muted">— ${escapeHtml(s.company)}</span></span>
           <span class="font-mono">${planName(s.plan_id)} · ${fmtMoney(fullPlanValue(s.plan_id))}</span>
         </div>
       `).join('')
-        }
+    }
 
     <div class="bg-surface border border-line rounded-xl p-4 mt-7">
       <div class="text-sm font-semibold mb-3">Configurações</div>
@@ -357,13 +424,13 @@ function renderCoord() {
     </div>
   `;
 
-    document.getElementById('saveSettingsBtn').addEventListener('click', async () => {
-        const newName = document.getElementById('eventNameField').value.trim() || 'Nome do Evento';
-        const { error } = await supabase.from('settings').update({ event_name: newName }).eq('id', 1);
-        if (error) { alert('Não foi possível salvar: ' + error.message); return; }
-        state.eventName = newName;
-        render();
-    });
+  document.getElementById('saveSettingsBtn').addEventListener('click', async () => {
+    const newName = document.getElementById('eventNameField').value.trim() || 'Nome do Evento';
+    const { error } = await supabase.from('settings').update({ event_name: newName }).eq('id', 1);
+    if (error) { alert('Não foi possível salvar: ' + error.message); return; }
+    state.eventName = newName;
+    render();
+  });
 }
 
 init();
