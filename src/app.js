@@ -185,7 +185,7 @@ function renderLogin(app) {
       <div class="mb-3"><input id="loginEmail" type="email" class="${inputCls}" placeholder="seu@email.com"></div>
       <div class="mb-4"><input id="loginPass" type="password" class="${inputCls}" placeholder="Senha"></div>
       <button id="loginBtn" class="${btnPrimary} w-full">Entrar</button>
-      <p class="text-muted text-xs text-center mt-4">Não tem acesso? Fale com o coordenador do evento.</p>
+      <p class="text-muted text-xs text-center mt-4">Não tem acesso? Fale com os coordenadores do Patrocínio.</p>
     </div>
   `;
   const doLogin = () => {
