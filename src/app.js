@@ -23,6 +23,7 @@ let state = {
   plans: [],
   team: [],
   eventName: 'Nome do Evento',
+  goalValue: 5000,
   tab: 'equipe',
   filter: 'todos',
   search: '',
@@ -82,7 +83,18 @@ async function loadFullPlans() {
 }
 async function loadSettings() {
   const { data, error } = await supabase.from('settings').select('*').eq('id', 1).single();
-  if (!error && data) state.eventName = data.event_name;
+  if (!error && data) {
+    state.eventName = data.event_name;
+    state.goalValue = data.goal_value ?? 5000;
+  }
+}
+
+// Soma o valor de todos os patrocinadores confirmados (usa state.plans, que já
+// tem o valor de cada plano visível pra equipe e coordenador)
+function confirmedTotal() {
+  return state.sponsors
+    .filter(s => s.status === 'confirmado')
+    .reduce((sum, s) => sum + planValue(s.plan_id), 0);
 }
 async function loadTeam() {
   const { data, error } = await supabase.from('profiles').select('name');
@@ -134,6 +146,17 @@ function render() {
       <div class="flex gap-5 flex-wrap mt-2.5">
         ${Object.keys(STATUS).map(k => `<div class="flex items-center gap-1.5 text-xs text-muted"><span class="w-2 h-2 rounded-full ${DOT_COLOR[k]}"></span>${STATUS[k].label}: ${counts[k]}</div>`).join('')}
       </div>
+    </div>
+
+    <div class="mb-7">
+      <div class="flex justify-between items-baseline mb-1.5">
+        <span class="text-xs text-muted">Meta de patrocínio</span>
+        <span class="text-xs font-mono text-muted">${fmtMoney(confirmedTotal())} <span class="text-muted/60">de</span> ${fmtMoney(state.goalValue)}</span>
+      </div>
+      <div class="h-2.5 rounded-full overflow-hidden bg-surface2">
+        <div class="bg-gold h-full transition-all" style="width:${Math.min(100, (confirmedTotal() / (state.goalValue || 1)) * 100)}%"></div>
+      </div>
+      ${confirmedTotal() >= state.goalValue ? '<div class="text-xs text-green font-medium mt-1.5">Meta atingida! 🎉</div>' : ''}
     </div>
 
     <div class="flex gap-5 border-b border-line mb-6">
@@ -420,17 +443,20 @@ function renderCoord() {
     <div class="bg-surface border border-line rounded-xl p-4 mt-7">
       <div class="text-sm font-semibold mb-3">Configurações</div>
       <div class="mb-3 max-w-xs"><label class="block text-xs text-muted mb-1.5 font-medium">Nome do evento</label><input id="eventNameField" class="${inputCls}" value="${escapeHtml(state.eventName)}"></div>
+      <div class="mb-3 max-w-xs"><label class="block text-xs text-muted mb-1.5 font-medium">Meta de patrocínio (R$)</label><input id="goalValueField" type="number" min="0" step="100" class="${inputCls}" value="${state.goalValue}"></div>
       <button id="saveSettingsBtn" class="${btnSecondary}">Salvar configurações</button>
     </div>
   `;
 
   document.getElementById('saveSettingsBtn').addEventListener('click', async () => {
     const newName = document.getElementById('eventNameField').value.trim() || 'Nome do Evento';
-    const { error } = await supabase.from('settings').update({ event_name: newName }).eq('id', 1);
+    const newGoal = Number(document.getElementById('goalValueField').value) || 0;
+    const { error } = await supabase.from('settings').update({ event_name: newName, goal_value: newGoal }).eq('id', 1);
     if (error) { alert('Não foi possível salvar: ' + error.message); return; }
     state.eventName = newName;
+    state.goalValue = newGoal;
     render();
   });
 }
 
-init();
+init(); 
