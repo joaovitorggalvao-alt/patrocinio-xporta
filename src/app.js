@@ -210,7 +210,7 @@ function renderEquipe() {
         <button data-filter="todos" class="chip-btn text-xs px-3 py-1.5 rounded-full border ${state.filter === 'todos' ? 'border-lineStrong text-white bg-surface' : 'border-line text-muted'}">Todos</button>
         ${Object.keys(STATUS).map(k => `<button data-filter="${k}" class="chip-btn text-xs px-3 py-1.5 rounded-full border ${state.filter === k ? 'border-lineStrong text-white bg-surface' : 'border-line text-muted'}">${STATUS[k].label}</button>`).join('')}
       </div>
-      <button id="addSponsorBtn" class="${btnPrimary}">+ Novo contato</button>
+      ${state.profile?.role === 'coordenador' ? `<button id="addSponsorBtn" class="${btnPrimary}">+ Novo contato</button>` : ''}
     </div>
     <div id="sponsorList" class="space-y-2"></div>
   `;
@@ -262,7 +262,7 @@ function renderEquipe() {
     renderEquipe();
   }));
 
-  // Evento do botão de novo contato
+  // Evento do botão de novo contato (só existe pra coordenador)
   document.getElementById('addSponsorBtn')?.addEventListener('click', () => {
     state.editingSponsor = {
       id: null, name: '', company: '', phone: '', email: '',
@@ -320,12 +320,17 @@ function renderSponsorList() {
 }
 
 function renderModal() {
+  const s = state.editingSponsor;
+  const isCoord = state.profile.role === 'coordenador';
+  if (isCoord) renderModalCoord(s);
+  else renderModalEquipe(s);
+}
+
+function renderModalCoord(s) {
   const overlay = document.createElement('div');
   overlay.id = 'modalOverlay';
   overlay.className = 'fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-5';
-  const s = state.editingSponsor;
   const isNew = s.id === null;
-  const isCoord = state.profile.role === 'coordenador';
 
   overlay.innerHTML = `
     <div class="bg-surface border border-line rounded-2xl p-6 w-full max-w-md max-h-[88vh] overflow-y-auto">
@@ -351,7 +356,7 @@ function renderModal() {
       </div>
       <div class="mb-3"><label class="block text-xs text-muted mb-1.5 font-medium">Anotações</label><textarea id="f_notes" class="${inputCls} min-h-[70px]" placeholder="Histórico de conversas, combinados, prazos...">${escapeHtml(s.notes)}</textarea></div>
       <div class="flex justify-between items-center gap-2 mt-5">
-        <div>${(!isNew && isCoord) ? `<button id="deleteBtn" class="${btnGhost}">Excluir</button>` : ''}</div>
+        <div>${!isNew ? `<button id="deleteBtn" class="${btnGhost}">Excluir</button>` : ''}</div>
         <div class="flex gap-2">
           <button id="cancelBtn" class="${btnSecondary}">Cancelar</button>
           <button id="saveBtn" class="${btnPrimary}">Salvar</button>
@@ -363,7 +368,7 @@ function renderModal() {
 
   overlay.addEventListener('click', e => { if (e.target.id === 'modalOverlay') { closeModal(); } });
   document.getElementById('cancelBtn').addEventListener('click', closeModal);
-  if (!isNew && isCoord) document.getElementById('deleteBtn').addEventListener('click', async () => {
+  if (!isNew) document.getElementById('deleteBtn').addEventListener('click', async () => {
     const { error } = await supabase.from('sponsors').delete().eq('id', s.id);
     if (error) { alert('Não foi possível excluir: ' + error.message); return; }
     await loadSponsors();
@@ -389,6 +394,60 @@ function renderModal() {
     } else {
       ({ error } = await supabase.from('sponsors').update(payload).eq('id', s.id));
     }
+    if (error) { alert('Não foi possível salvar: ' + error.message); return; }
+    await loadSponsors();
+    closeModal();
+  });
+}
+
+// Modal simplificado pra equipe: só o status é editável, o resto é só leitura.
+// A trava de verdade fica no banco (trigger), isso aqui é só a interface.
+function renderModalEquipe(s) {
+  const overlay = document.createElement('div');
+  overlay.id = 'modalOverlay';
+  overlay.className = 'fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-5';
+
+  overlay.innerHTML = `
+    <div class="bg-surface border border-line rounded-2xl p-6 w-full max-w-md max-h-[88vh] overflow-y-auto">
+      <h3 class="font-display text-lg font-semibold mb-1">${escapeHtml(s.name)}</h3>
+      <p class="text-muted text-sm mb-4">${escapeHtml(s.company || 'Sem empresa informada')}</p>
+
+      <div class="bg-surface2 border border-line rounded-lg p-3 mb-4 space-y-1.5 text-xs text-muted">
+        ${s.phone ? `<div>Telefone: <span class="text-white">${escapeHtml(s.phone)}</span></div>` : ''}
+        ${s.email ? `<div>E-mail: <span class="text-white">${escapeHtml(s.email)}</span></div>` : ''}
+        ${s.responsible ? `<div>Responsável: <span class="text-white">${escapeHtml(s.responsible)}</span></div>` : ''}
+        ${(!s.phone && !s.email && !s.responsible) ? '<div>Sem informações adicionais cadastradas.</div>' : ''}
+      </div>
+
+      <div class="mb-3"><label class="block text-xs text-muted mb-1.5 font-medium">Status</label>
+        <select id="f_status" class="${inputCls}">
+          ${Object.keys(STATUS).map(k => `<option value="${k}" ${s.status === k ? 'selected' : ''}>${STATUS[k].label}</option>`).join('')}
+        </select>
+      </div>
+
+      <div class="mb-3"><label class="block text-xs text-muted mb-1.5 font-medium">Anotações</label>
+        <textarea id="f_notes" class="${inputCls} min-h-[70px]" placeholder="Histórico de conversas, combinados, prazos...">${escapeHtml(s.notes)}</textarea>
+      </div>
+
+      <p class="text-muted text-xs mb-4">Nome, contato e plano são definidos pela coordenação. Fale com ela se precisar corrigir algo.</p>
+
+      <div class="flex justify-end gap-2">
+        <button id="cancelBtn" class="${btnSecondary}">Cancelar</button>
+        <button id="saveBtn" class="${btnPrimary}">Salvar</button>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(overlay);
+
+  overlay.addEventListener('click', e => { if (e.target.id === 'modalOverlay') { closeModal(); } });
+  document.getElementById('cancelBtn').addEventListener('click', closeModal);
+  document.getElementById('saveBtn').addEventListener('click', async () => {
+    const payload = {
+      status: document.getElementById('f_status').value,
+      notes: document.getElementById('f_notes').value.trim(),
+      updated_at: new Date().toISOString()
+    };
+    const { error } = await supabase.from('sponsors').update(payload).eq('id', s.id);
     if (error) { alert('Não foi possível salvar: ' + error.message); return; }
     await loadSponsors();
     closeModal();
@@ -459,4 +518,4 @@ function renderCoord() {
   });
 }
 
-init(); 
+init();
