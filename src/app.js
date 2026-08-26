@@ -185,7 +185,7 @@ function renderLogin(app) {
       <div class="mb-3"><input id="loginEmail" type="email" class="${inputCls}" placeholder="seu@email.com"></div>
       <div class="mb-4"><input id="loginPass" type="password" class="${inputCls}" placeholder="Senha"></div>
       <button id="loginBtn" class="${btnPrimary} w-full">Entrar</button>
-      <p class="text-muted text-xs text-center mt-4">Não tem acesso? Fale com os coordenadores do Patrocínio.</p>
+      <p class="text-muted text-xs text-center mt-4">Não tem acesso? Fale com o coordenador do evento.</p>
     </div>
   `;
   const doLogin = () => {
@@ -420,9 +420,16 @@ function renderModalEquipe(s) {
       </div>
 
       <div class="mb-3"><label class="block text-xs text-muted mb-1.5 font-medium">Status</label>
-        <select id="f_status" class="${inputCls}">
-          ${Object.keys(STATUS).map(k => `<option value="${k}" ${s.status === k ? 'selected' : ''}>${STATUS[k].label}</option>`).join('')}
-        </select>
+        ${s.status === 'confirmado' ? `
+          <div class="flex items-center gap-2 text-sm font-semibold px-3 py-2 rounded-md ${STATUS.confirmado.text} ${STATUS.confirmado.bg}">
+            ${STATUS.confirmado.label} 🔒
+          </div>
+          <p class="text-muted text-xs mt-1.5">Já confirmado — só a coordenação pode alterar o status a partir daqui.</p>
+        ` : `
+          <select id="f_status" class="${inputCls}">
+            ${Object.keys(STATUS).map(k => `<option value="${k}" ${s.status === k ? 'selected' : ''}>${STATUS[k].label}</option>`).join('')}
+          </select>
+        `}
       </div>
 
       <div class="mb-3"><label class="block text-xs text-muted mb-1.5 font-medium">Anotações</label>
@@ -442,8 +449,9 @@ function renderModalEquipe(s) {
   overlay.addEventListener('click', e => { if (e.target.id === 'modalOverlay') { closeModal(); } });
   document.getElementById('cancelBtn').addEventListener('click', closeModal);
   document.getElementById('saveBtn').addEventListener('click', async () => {
+    const statusField = document.getElementById('f_status');
     const payload = {
-      status: document.getElementById('f_status').value,
+      status: statusField ? statusField.value : s.status,
       notes: document.getElementById('f_notes').value.trim(),
       updated_at: new Date().toISOString()
     };
