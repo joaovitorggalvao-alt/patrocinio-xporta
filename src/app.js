@@ -9,7 +9,7 @@ const STATUS = {
   nao_contatado: { label: 'Não contatado', text: 'text-slate', bg: 'bg-slate/15' },
   aguardando: { label: 'Aguardando resposta', text: 'text-amber', bg: 'bg-amber/15' },
   confirmado: { label: 'Confirmado', text: 'text-green', bg: 'bg-green/15' },
-  recusado: { label: 'Não vai patrocinar', text: 'text-red', bg: 'bg-red/15' },
+  recusado: { label: 'Não vai patrocinar/doar', text: 'text-red', bg: 'bg-red/15' },
 };
 const BAR_COLOR = { nao_contatado: 'bg-slate', aguardando: 'bg-amber', confirmado: 'bg-green', recusado: 'bg-red' };
 const DOT_COLOR = BAR_COLOR;
@@ -35,6 +35,25 @@ function fmtMoney(v) { return 'R$ ' + Number(v || 0).toLocaleString('pt-BR'); }
 function escapeHtml(str) { if (!str) return ''; return String(str).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m])); }
 function planName(id) { const p = state.plans.find(x => x.id === id); return p ? p.name : '—'; }
 function planValue(id) { const p = state.plans.find(x => x.id === id); return p ? p.value : 0; }
+
+// Valor de UM patrocinador, seja ele do plano único ou doador com valor livre
+function sponsorValue(s) {
+  return s.type === 'doador' ? Number(s.donation_value || 0) : planValue(s.plan_id);
+}
+// Como esse patrocinador aparece descrito (pra listas e cards)
+function sponsorPlanLabel(s) {
+  return s.type === 'doador' ? 'Doação' : planName(s.plan_id);
+}
+
+// Rótulo do status: específico por tipo quando conhecido, genérico
+// ("Não vai patrocinar/doar") nos lugares que somam os dois tipos juntos
+function statusLabel(status, type) {
+  if (status === 'recusado') {
+    if (type === 'doador') return 'Não vai doar';
+    if (type === 'patrocinador') return 'Não vai patrocinar';
+  }
+  return STATUS[status].label;
+}
 
 const inputCls = "w-full bg-surface2 border border-line text-white text-sm px-3 py-2 rounded-md focus:border-gold placeholder:text-muted";
 const btnPrimary = "bg-gold text-ink font-semibold text-sm px-4 py-2 rounded-md hover:bg-gold/90";
@@ -89,12 +108,12 @@ async function loadSettings() {
   }
 }
 
-// Soma o valor de todos os patrocinadores confirmados (usa state.plans, que já
-// tem o valor de cada plano visível pra equipe e coordenador)
+// Soma o valor de todos os patrocinadores confirmados, considerando
+// tanto plano único quanto doação com valor livre
 function confirmedTotal() {
   return state.sponsors
     .filter(s => s.status === 'confirmado')
-    .reduce((sum, s) => sum + planValue(s.plan_id), 0);
+    .reduce((sum, s) => sum + sponsorValue(s), 0);
 }
 async function loadTeam() {
   const { data, error } = await supabase.from('profiles').select('name');
@@ -266,7 +285,7 @@ function renderEquipe() {
   document.getElementById('addSponsorBtn')?.addEventListener('click', () => {
     state.editingSponsor = {
       id: null, name: '', company: '', phone: '', email: '',
-      status: 'nao_contatado', plan_id: '',
+      status: 'nao_contatado', plan_id: '', type: 'patrocinador', donation_value: null,
       responsible: state.profile?.name || '', notes: ''
     };
     render();
@@ -280,13 +299,16 @@ function sponsorRowHtml(s, isCoord) {
     <div data-id="${s.id}" class="sponsor-row bg-surface border border-line rounded-xl p-4 cursor-pointer hover:border-lineStrong transition-colors">
       <div class="flex justify-between items-center gap-3">
         <div>
-          <div class="font-semibold text-sm">${escapeHtml(s.name)}</div>
+          <div class="flex items-center gap-2">
+            <div class="font-semibold text-sm">${escapeHtml(s.name)}</div>
+            <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded-full whitespace-nowrap ${s.type === 'doador' ? 'text-gold bg-gold/15' : 'text-slate bg-slate/15'}">${s.type === 'doador' ? 'Doador' : 'Patrocinador'}</span>
+          </div>
           <div class="text-muted text-xs mt-0.5">${escapeHtml(s.company)}</div>
         </div>
-        <span class="text-xs font-semibold px-2.5 py-1 rounded-full whitespace-nowrap ${st.text} ${st.bg}">${st.label}</span>
+        <span class="text-xs font-semibold px-2.5 py-1 rounded-full whitespace-nowrap ${st.text} ${st.bg}">${statusLabel(s.status, s.type)}</span>
       </div>
       <div class="flex gap-4 flex-wrap mt-2 text-xs text-muted">
-        ${s.status === 'confirmado' ? `<span>Plano: ${planName(s.plan_id)} (${fmtMoney(planValue(s.plan_id))})</span>` : ''}
+        ${s.status === 'confirmado' ? `<span>${sponsorPlanLabel(s)}: ${fmtMoney(sponsorValue(s))}</span>` : ''}
         ${s.responsible ? `<span>Responsável: ${escapeHtml(s.responsible)}</span>` : ''}
         ${s.phone ? `<span>${escapeHtml(s.phone)}</span>` : ''}
       </div>
@@ -338,17 +360,28 @@ function renderModalCoord(s) {
       <div class="mb-3"><label class="block text-xs text-muted mb-1.5 font-medium">Nome</label><input id="f_name" class="${inputCls}" value="${escapeHtml(s.name)}" placeholder="Nome do contato"></div>
       <div class="mb-3"><label class="block text-xs text-muted mb-1.5 font-medium">Empresa</label><input id="f_company" class="${inputCls}" value="${escapeHtml(s.company)}" placeholder="Nome da empresa"></div>
       <div class="mb-3"><label class="block text-xs text-muted mb-1.5 font-medium">Telefone</label><input id="f_phone" class="${inputCls}" value="${escapeHtml(s.phone)}" placeholder="(00) 00000-0000"></div>
-      <div class="mb-3"><label class="block text-xs text-muted mb-1.5 font-medium">E-mail</label><input id="f_email" class="${inputCls}" value="${escapeHtml(s.email)}" placeholder="email@empresa.com"></div>
       <div class="mb-3"><label class="block text-xs text-muted mb-1.5 font-medium">Status</label>
         <select id="f_status" class="${inputCls}">
-          ${Object.keys(STATUS).map(k => `<option value="${k}" ${s.status === k ? 'selected' : ''}>${STATUS[k].label}</option>`).join('')}
+          ${Object.keys(STATUS).map(k => `<option value="${k}" ${s.status === k ? 'selected' : ''}>${statusLabel(k, s.type)}</option>`).join('')}
         </select>
       </div>
-      <div class="mb-3"><label class="block text-xs text-muted mb-1.5 font-medium">Plano</label>
-        <select id="f_plan" class="${inputCls}">
-          <option value="">Nenhum / a definir</option>
-          ${state.plans.map(p => `<option value="${p.id}" ${s.plan_id === p.id ? 'selected' : ''}>${p.name} — ${fmtMoney(p.value)}</option>`).join('')}
+      <div class="mb-3"><label class="block text-xs text-muted mb-1.5 font-medium">Tipo</label>
+        <select id="f_type" class="${inputCls}">
+          <option value="patrocinador" ${s.type !== 'doador' ? 'selected' : ''}>Patrocinador (plano único)</option>
+          <option value="doador" ${s.type === 'doador' ? 'selected' : ''}>Doador (valor livre)</option>
         </select>
+      </div>
+      <div id="planOrDonationField" class="mb-3">
+        ${s.type === 'doador' ? `
+          <label class="block text-xs text-muted mb-1.5 font-medium">Valor da doação (R$)</label>
+          <input id="f_donation" type="number" min="0" step="10" class="${inputCls}" value="${s.donation_value || ''}" placeholder="0">
+        ` : `
+          <label class="block text-xs text-muted mb-1.5 font-medium">Plano</label>
+          <select id="f_plan" class="${inputCls}">
+            <option value="">Nenhum / a definir</option>
+            ${state.plans.map(p => `<option value="${p.id}" ${s.plan_id === p.id ? 'selected' : ''}>${p.name} — ${fmtMoney(p.value)}</option>`).join('')}
+          </select>
+        `}
       </div>
       <div class="mb-3"><label class="block text-xs text-muted mb-1.5 font-medium">Responsável pelo contato</label>
         <input id="f_responsible" list="teamList" class="${inputCls}" value="${escapeHtml(s.responsible)}" placeholder="Nome de quem está cuidando">
@@ -368,6 +401,26 @@ function renderModalCoord(s) {
 
   overlay.addEventListener('click', e => { if (e.target.id === 'modalOverlay') { closeModal(); } });
   document.getElementById('cancelBtn').addEventListener('click', closeModal);
+  document.getElementById('f_type').addEventListener('change', e => {
+    const field = document.getElementById('planOrDonationField');
+    if (e.target.value === 'doador') {
+      field.innerHTML = `
+        <label class="block text-xs text-muted mb-1.5 font-medium">Valor da doação (R$)</label>
+        <input id="f_donation" type="number" min="0" step="10" class="${inputCls}" value="${s.donation_value || ''}" placeholder="0">
+      `;
+    } else {
+      field.innerHTML = `
+        <label class="block text-xs text-muted mb-1.5 font-medium">Plano</label>
+        <select id="f_plan" class="${inputCls}">
+          <option value="">Nenhum / a definir</option>
+          ${state.plans.map(p => `<option value="${p.id}" ${s.plan_id === p.id ? 'selected' : ''}>${p.name} — ${fmtMoney(p.value)}</option>`).join('')}
+        </select>
+      `;
+    }
+    const statusSelect = document.getElementById('f_status');
+    const currentStatus = statusSelect.value;
+    statusSelect.innerHTML = Object.keys(STATUS).map(k => `<option value="${k}" ${currentStatus === k ? 'selected' : ''}>${statusLabel(k, e.target.value)}</option>`).join('');
+  });
   if (!isNew) document.getElementById('deleteBtn').addEventListener('click', async () => {
     const { error } = await supabase.from('sponsors').delete().eq('id', s.id);
     if (error) { alert('Não foi possível excluir: ' + error.message); return; }
@@ -377,13 +430,15 @@ function renderModalCoord(s) {
   document.getElementById('saveBtn').addEventListener('click', async () => {
     const name = document.getElementById('f_name').value.trim();
     if (!name) { alert('Informe o nome do contato.'); return; }
+    const type = document.getElementById('f_type').value;
     const payload = {
       name,
       company: document.getElementById('f_company').value.trim(),
       phone: document.getElementById('f_phone').value.trim(),
-      email: document.getElementById('f_email').value.trim(),
       status: document.getElementById('f_status').value,
-      plan_id: document.getElementById('f_plan').value || null,
+      type,
+      plan_id: type === 'patrocinador' ? (document.getElementById('f_plan').value || null) : null,
+      donation_value: type === 'doador' ? (Number(document.getElementById('f_donation').value) || 0) : null,
       responsible: document.getElementById('f_responsible').value.trim(),
       notes: document.getElementById('f_notes').value.trim(),
       updated_at: new Date().toISOString()
@@ -407,27 +462,39 @@ function renderModalEquipe(s) {
   overlay.id = 'modalOverlay';
   overlay.className = 'fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-5';
 
+  const isDoador = s.type === 'doador';
+  const isLocked = s.status === 'confirmado';
+
   overlay.innerHTML = `
     <div class="bg-surface border border-line rounded-2xl p-6 w-full max-w-md max-h-[88vh] overflow-y-auto">
-      <h3 class="font-display text-lg font-semibold mb-1">${escapeHtml(s.name)}</h3>
+      <div class="flex items-center gap-2 mb-1">
+        <h3 class="font-display text-lg font-semibold">${escapeHtml(s.name)}</h3>
+        <span class="text-xs font-semibold px-2 py-0.5 rounded-full ${isDoador ? 'text-gold bg-gold/15' : 'text-slate bg-slate/15'}">${isDoador ? 'Doador' : 'Patrocinador'}</span>
+      </div>
       <p class="text-muted text-sm mb-4">${escapeHtml(s.company || 'Sem empresa informada')}</p>
 
       <div class="bg-surface2 border border-line rounded-lg p-3 mb-4 space-y-1.5 text-xs text-muted">
+        ${!isDoador ? `<div>Plano: <span class="text-white">${escapeHtml(planName(s.plan_id))} — ${fmtMoney(planValue(s.plan_id))}</span></div>` : ''}
+        ${(isDoador && isLocked) ? `<div>Valor da doação: <span class="text-white">${fmtMoney(s.donation_value)}</span></div>` : ''}
         ${s.phone ? `<div>Telefone: <span class="text-white">${escapeHtml(s.phone)}</span></div>` : ''}
-        ${s.email ? `<div>E-mail: <span class="text-white">${escapeHtml(s.email)}</span></div>` : ''}
         ${s.responsible ? `<div>Responsável: <span class="text-white">${escapeHtml(s.responsible)}</span></div>` : ''}
-        ${(!s.phone && !s.email && !s.responsible) ? '<div>Sem informações adicionais cadastradas.</div>' : ''}
       </div>
 
+      ${(isDoador && !isLocked) ? `
+        <div class="mb-3"><label class="block text-xs text-muted mb-1.5 font-medium">Valor da doação (R$)</label>
+          <input id="f_donation" type="number" min="0" step="10" class="${inputCls}" value="${s.donation_value || ''}" placeholder="0">
+        </div>
+      ` : ''}
+
       <div class="mb-3"><label class="block text-xs text-muted mb-1.5 font-medium">Status</label>
-        ${s.status === 'confirmado' ? `
+        ${isLocked ? `
           <div class="flex items-center gap-2 text-sm font-semibold px-3 py-2 rounded-md ${STATUS.confirmado.text} ${STATUS.confirmado.bg}">
             ${STATUS.confirmado.label} 🔒
           </div>
-          <p class="text-muted text-xs mt-1.5">Já confirmado — só a coordenação pode alterar o status a partir daqui.</p>
+          <p class="text-muted text-xs mt-1.5">Já confirmado — só a coordenação pode alterar isso a partir daqui.</p>
         ` : `
           <select id="f_status" class="${inputCls}">
-            ${Object.keys(STATUS).map(k => `<option value="${k}" ${s.status === k ? 'selected' : ''}>${STATUS[k].label}</option>`).join('')}
+            ${Object.keys(STATUS).map(k => `<option value="${k}" ${s.status === k ? 'selected' : ''}>${statusLabel(k, s.type)}</option>`).join('')}
           </select>
         `}
       </div>
@@ -436,7 +503,7 @@ function renderModalEquipe(s) {
         <textarea id="f_notes" class="${inputCls} min-h-[70px]" placeholder="Histórico de conversas, combinados, prazos...">${escapeHtml(s.notes)}</textarea>
       </div>
 
-      <p class="text-muted text-xs mb-4">Nome, contato e plano são definidos pela coordenação. Fale com ela se precisar corrigir algo.</p>
+      <p class="text-muted text-xs mb-4">Nome, contato${isDoador ? '' : ' e plano'} são definidos pela coordenação. Fale com ela se precisar corrigir algo.</p>
 
       <div class="flex justify-end gap-2">
         <button id="cancelBtn" class="${btnSecondary}">Cancelar</button>
@@ -450,11 +517,13 @@ function renderModalEquipe(s) {
   document.getElementById('cancelBtn').addEventListener('click', closeModal);
   document.getElementById('saveBtn').addEventListener('click', async () => {
     const statusField = document.getElementById('f_status');
+    const donationField = document.getElementById('f_donation');
     const payload = {
       status: statusField ? statusField.value : s.status,
       notes: document.getElementById('f_notes').value.trim(),
       updated_at: new Date().toISOString()
     };
+    if (donationField) payload.donation_value = Number(donationField.value) || 0;
     const { error } = await supabase.from('sponsors').update(payload).eq('id', s.id);
     if (error) { alert('Não foi possível salvar: ' + error.message); return; }
     await loadSponsors();
@@ -472,10 +541,12 @@ function closeModal() {
 function renderCoord() {
   const el = document.getElementById('tabContent');
   const confirmed = state.sponsors.filter(s => s.status === 'confirmado');
-  const fullPlanValue = id => { const p = state.fullPlans.find(x => x.id === id); return p ? p.value : 0; };
-  const totalConfirmed = confirmed.reduce((sum, s) => sum + fullPlanValue(s.plan_id), 0);
+  const confirmedPatrocinadores = confirmed.filter(s => s.type !== 'doador');
+  const confirmedDoadores = confirmed.filter(s => s.type === 'doador');
+  const totalConfirmed = confirmed.reduce((sum, s) => sum + sponsorValue(s), 0);
+  const totalDoacoes = confirmedDoadores.reduce((sum, s) => sum + sponsorValue(s), 0);
   const byPlan = state.fullPlans.map(p => {
-    const list = confirmed.filter(s => s.plan_id === p.id);
+    const list = confirmedPatrocinadores.filter(s => s.plan_id === p.id);
     return { plan: p, count: list.length, total: list.length * p.value };
   });
   const counts = { nao_contatado: 0, aguardando: 0, confirmado: 0, recusado: 0 };
@@ -484,25 +555,31 @@ function renderCoord() {
   el.innerHTML = `
     <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-7">
       <div class="bg-surface border border-line rounded-xl p-4"><div class="text-xs text-muted mb-1.5">Total confirmado</div><div class="font-display text-2xl font-bold font-mono">${fmtMoney(totalConfirmed)}</div></div>
-      <div class="bg-surface border border-line rounded-xl p-4"><div class="text-xs text-muted mb-1.5">Patrocinadores confirmados</div><div class="font-display text-2xl font-bold font-mono">${confirmed.length}</div></div>
+      <div class="bg-surface border border-line rounded-xl p-4"><div class="text-xs text-muted mb-1.5">Confirmados (total)</div><div class="font-display text-2xl font-bold font-mono">${confirmed.length}</div></div>
       <div class="bg-surface border border-line rounded-xl p-4"><div class="text-xs text-muted mb-1.5">Aguardando resposta</div><div class="font-display text-2xl font-bold font-mono">${counts.aguardando}</div></div>
       <div class="bg-surface border border-line rounded-xl p-4"><div class="text-xs text-muted mb-1.5">Não vão patrocinar</div><div class="font-display text-2xl font-bold font-mono">${counts.recusado}</div></div>
     </div>
 
     <div class="text-sm font-semibold mb-3 mt-7">Por plano</div>
-    ${byPlan.map(b => `
+    ${byPlan.length === 0 ? '<div class="text-muted text-xs">Nenhum plano cadastrado.</div>' : byPlan.map(b => `
       <div class="flex justify-between items-center bg-surface border border-line rounded-lg px-3.5 py-3 mb-1.5 text-sm">
         <span class="font-medium">${b.plan.name} <span class="text-muted font-normal">— ${fmtMoney(b.plan.value)} cada</span></span>
         <span class="font-mono">${b.count} confirmados · ${fmtMoney(b.total)}</span>
       </div>
     `).join('')}
 
+    <div class="text-sm font-semibold mb-3 mt-7">Doações</div>
+    <div class="flex justify-between items-center bg-surface border border-line rounded-lg px-3.5 py-3 mb-1.5 text-sm">
+      <span class="font-medium">Total em doações</span>
+      <span class="font-mono">${confirmedDoadores.length} confirmados · ${fmtMoney(totalDoacoes)}</span>
+    </div>
+
     <div class="text-sm font-semibold mb-3 mt-7">Confirmados</div>
     ${confirmed.length === 0 ? '<div class="text-center text-muted py-12 border border-dashed border-line rounded-xl text-sm">Nenhum patrocinador confirmado ainda.</div>' :
-      confirmed.sort((a, b) => fullPlanValue(b.plan_id) - fullPlanValue(a.plan_id)).map(s => `
+      confirmed.sort((a, b) => sponsorValue(b) - sponsorValue(a)).map(s => `
         <div class="flex justify-between items-center bg-surface border border-line rounded-lg px-3.5 py-2.5 mb-1.5 text-xs">
           <span>${escapeHtml(s.name)} <span class="text-muted">— ${escapeHtml(s.company)}</span></span>
-          <span class="font-mono">${planName(s.plan_id)} · ${fmtMoney(fullPlanValue(s.plan_id))}</span>
+          <span class="font-mono">${sponsorPlanLabel(s)} · ${fmtMoney(sponsorValue(s))}</span>
         </div>
       `).join('')
     }
