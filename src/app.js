@@ -55,6 +55,26 @@ function statusLabel(status, type) {
   return STATUS[status].label;
 }
 
+// Gera o conteúdo do campo "plano ou doação" conforme o tipo escolhido
+function planOrDonationFieldHtml(type, s) {
+  if (type === 'doador') {
+    return `
+      <label class="block text-xs text-muted mb-1.5 font-medium">Valor da doação (R$)</label>
+      <input id="f_donation" type="number" min="0" step="10" class="${inputCls}" value="${s.donation_value || ''}" placeholder="0">
+    `;
+  }
+  if (type === 'patrocinador') {
+    return `
+      <label class="block text-xs text-muted mb-1.5 font-medium">Plano</label>
+      <select id="f_plan" class="${inputCls}">
+        <option value="">Nenhum / a definir</option>
+        ${state.plans.map(p => `<option value="${p.id}" ${s.plan_id === p.id ? 'selected' : ''}>${p.name} — ${fmtMoney(p.value)}</option>`).join('')}
+      </select>
+    `;
+  }
+  return `<p class="text-muted text-xs">Escolha o tipo acima pra liberar o plano ou o valor da doação.</p>`;
+}
+
 const inputCls = "w-full bg-surface2 border border-line text-white text-sm px-3 py-2 rounded-md focus:border-gold placeholder:text-muted";
 const btnPrimary = "bg-gold text-ink font-semibold text-sm px-4 py-2 rounded-md hover:bg-gold/90";
 const btnSecondary = "bg-surface2 border border-line text-white text-sm px-4 py-2 rounded-md hover:border-lineStrong";
@@ -285,7 +305,7 @@ function renderEquipe() {
   document.getElementById('addSponsorBtn')?.addEventListener('click', () => {
     state.editingSponsor = {
       id: null, name: '', company: '', phone: '', email: '',
-      status: 'nao_contatado', plan_id: '', type: 'patrocinador', donation_value: null,
+      status: 'nao_contatado', plan_id: '', type: '', donation_value: null,
       responsible: state.profile?.name || '', notes: ''
     };
     render();
@@ -301,7 +321,7 @@ function sponsorRowHtml(s, isCoord) {
         <div>
           <div class="flex items-center gap-2">
             <div class="font-semibold text-sm">${escapeHtml(s.name)}</div>
-            <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded-full whitespace-nowrap ${s.type === 'doador' ? 'text-gold bg-gold/15' : 'text-slate bg-slate/15'}">${s.type === 'doador' ? 'Doador' : 'Patrocinador'}</span>
+            <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded-full whitespace-nowrap ${!s.type ? 'text-muted bg-surface2' : s.type === 'doador' ? 'text-gold bg-gold/15' : 'text-slate bg-slate/15'}">${!s.type ? 'Tipo a definir' : s.type === 'doador' ? 'Doador' : 'Patrocinador'}</span>
           </div>
           <div class="text-muted text-xs mt-0.5">${escapeHtml(s.company)}</div>
         </div>
@@ -367,21 +387,13 @@ function renderModalCoord(s) {
       </div>
       <div class="mb-3"><label class="block text-xs text-muted mb-1.5 font-medium">Tipo</label>
         <select id="f_type" class="${inputCls}">
-          <option value="patrocinador" ${s.type !== 'doador' ? 'selected' : ''}>Patrocinador (plano único)</option>
+          <option value="" ${!s.type ? 'selected' : ''}>A definir (equipe escolhe depois)</option>
+          <option value="patrocinador" ${s.type === 'patrocinador' ? 'selected' : ''}>Patrocinador (plano único)</option>
           <option value="doador" ${s.type === 'doador' ? 'selected' : ''}>Doador (valor livre)</option>
         </select>
       </div>
       <div id="planOrDonationField" class="mb-3">
-        ${s.type === 'doador' ? `
-          <label class="block text-xs text-muted mb-1.5 font-medium">Valor da doação (R$)</label>
-          <input id="f_donation" type="number" min="0" step="10" class="${inputCls}" value="${s.donation_value || ''}" placeholder="0">
-        ` : `
-          <label class="block text-xs text-muted mb-1.5 font-medium">Plano</label>
-          <select id="f_plan" class="${inputCls}">
-            <option value="">Nenhum / a definir</option>
-            ${state.plans.map(p => `<option value="${p.id}" ${s.plan_id === p.id ? 'selected' : ''}>${p.name} — ${fmtMoney(p.value)}</option>`).join('')}
-          </select>
-        `}
+        ${planOrDonationFieldHtml(s.type, s)}
       </div>
       <div class="mb-3"><label class="block text-xs text-muted mb-1.5 font-medium">Responsável pelo contato</label>
         <input id="f_responsible" list="teamList" class="${inputCls}" value="${escapeHtml(s.responsible)}" placeholder="Nome de quem está cuidando">
@@ -402,21 +414,7 @@ function renderModalCoord(s) {
   overlay.addEventListener('click', e => { if (e.target.id === 'modalOverlay') { closeModal(); } });
   document.getElementById('cancelBtn').addEventListener('click', closeModal);
   document.getElementById('f_type').addEventListener('change', e => {
-    const field = document.getElementById('planOrDonationField');
-    if (e.target.value === 'doador') {
-      field.innerHTML = `
-        <label class="block text-xs text-muted mb-1.5 font-medium">Valor da doação (R$)</label>
-        <input id="f_donation" type="number" min="0" step="10" class="${inputCls}" value="${s.donation_value || ''}" placeholder="0">
-      `;
-    } else {
-      field.innerHTML = `
-        <label class="block text-xs text-muted mb-1.5 font-medium">Plano</label>
-        <select id="f_plan" class="${inputCls}">
-          <option value="">Nenhum / a definir</option>
-          ${state.plans.map(p => `<option value="${p.id}" ${s.plan_id === p.id ? 'selected' : ''}>${p.name} — ${fmtMoney(p.value)}</option>`).join('')}
-        </select>
-      `;
-    }
+    document.getElementById('planOrDonationField').innerHTML = planOrDonationFieldHtml(e.target.value, s);
     const statusSelect = document.getElementById('f_status');
     const currentStatus = statusSelect.value;
     statusSelect.innerHTML = Object.keys(STATUS).map(k => `<option value="${k}" ${currentStatus === k ? 'selected' : ''}>${statusLabel(k, e.target.value)}</option>`).join('');
@@ -436,7 +434,7 @@ function renderModalCoord(s) {
       company: document.getElementById('f_company').value.trim(),
       phone: document.getElementById('f_phone').value.trim(),
       status: document.getElementById('f_status').value,
-      type,
+      type: type || null,
       plan_id: type === 'patrocinador' ? (document.getElementById('f_plan').value || null) : null,
       donation_value: type === 'doador' ? (Number(document.getElementById('f_donation').value) || 0) : null,
       responsible: document.getElementById('f_responsible').value.trim(),
@@ -463,22 +461,34 @@ function renderModalEquipe(s) {
   overlay.className = 'fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-5';
 
   const isDoador = s.type === 'doador';
+  const isUnset = !s.type;
   const isLocked = s.status === 'confirmado';
 
   overlay.innerHTML = `
     <div class="bg-surface border border-line rounded-2xl p-6 w-full max-w-md max-h-[88vh] overflow-y-auto">
       <div class="flex items-center gap-2 mb-1">
         <h3 class="font-display text-lg font-semibold">${escapeHtml(s.name)}</h3>
-        <span class="text-xs font-semibold px-2 py-0.5 rounded-full ${isDoador ? 'text-gold bg-gold/15' : 'text-slate bg-slate/15'}">${isDoador ? 'Doador' : 'Patrocinador'}</span>
+        <span class="text-xs font-semibold px-2 py-0.5 rounded-full ${isUnset ? 'text-muted bg-surface2' : isDoador ? 'text-gold bg-gold/15' : 'text-slate bg-slate/15'}">${isUnset ? 'Tipo a definir' : isDoador ? 'Doador' : 'Patrocinador'}</span>
       </div>
       <p class="text-muted text-sm mb-4">${escapeHtml(s.company || 'Sem empresa informada')}</p>
 
       <div class="bg-surface2 border border-line rounded-lg p-3 mb-4 space-y-1.5 text-xs text-muted">
-        ${!isDoador ? `<div>Plano: <span class="text-white">${escapeHtml(planName(s.plan_id))} — ${fmtMoney(planValue(s.plan_id))}</span></div>` : ''}
+        ${(!isUnset && !isDoador) ? `<div>Plano: <span class="text-white">${escapeHtml(planName(s.plan_id))} — ${fmtMoney(planValue(s.plan_id))}</span></div>` : ''}
         ${(isDoador && isLocked) ? `<div>Valor da doação: <span class="text-white">${fmtMoney(s.donation_value)}</span></div>` : ''}
         ${s.phone ? `<div>Telefone: <span class="text-white">${escapeHtml(s.phone)}</span></div>` : ''}
         ${s.responsible ? `<div>Responsável: <span class="text-white">${escapeHtml(s.responsible)}</span></div>` : ''}
       </div>
+
+      ${isUnset ? `
+        <div class="mb-3"><label class="block text-xs text-muted mb-1.5 font-medium">Tipo</label>
+          <select id="f_type_equipe" class="${inputCls}">
+            <option value="" selected disabled>Selecione o tipo</option>
+            <option value="patrocinador">Patrocinador (plano único)</option>
+            <option value="doador">Doador (valor livre)</option>
+          </select>
+        </div>
+        <div id="equipeTypeExtra"></div>
+      ` : ''}
 
       ${(isDoador && !isLocked) ? `
         <div class="mb-3"><label class="block text-xs text-muted mb-1.5 font-medium">Valor da doação (R$)</label>
@@ -503,7 +513,7 @@ function renderModalEquipe(s) {
         <textarea id="f_notes" class="${inputCls} min-h-[70px]" placeholder="Histórico de conversas, combinados, prazos...">${escapeHtml(s.notes)}</textarea>
       </div>
 
-      <p class="text-muted text-xs mb-4">Nome, contato${isDoador ? '' : ' e plano'} são definidos pela coordenação. Fale com ela se precisar corrigir algo.</p>
+      <p class="text-muted text-xs mb-4">Nome e contato são definidos pela coordenação. Fale com ela se precisar corrigir algo.</p>
 
       <div class="flex justify-end gap-2">
         <button id="cancelBtn" class="${btnSecondary}">Cancelar</button>
@@ -515,6 +525,18 @@ function renderModalEquipe(s) {
 
   overlay.addEventListener('click', e => { if (e.target.id === 'modalOverlay') { closeModal(); } });
   document.getElementById('cancelBtn').addEventListener('click', closeModal);
+
+  if (isUnset) {
+    document.getElementById('f_type_equipe').addEventListener('change', e => {
+      const extra = document.getElementById('equipeTypeExtra');
+      extra.innerHTML = e.target.value === 'doador' ? `
+        <div class="mb-3"><label class="block text-xs text-muted mb-1.5 font-medium">Valor da doação (R$)</label>
+          <input id="f_donation" type="number" min="0" step="10" class="${inputCls}" placeholder="0">
+        </div>
+      ` : '';
+    });
+  }
+
   document.getElementById('saveBtn').addEventListener('click', async () => {
     const statusField = document.getElementById('f_status');
     const donationField = document.getElementById('f_donation');
@@ -523,7 +545,16 @@ function renderModalEquipe(s) {
       notes: document.getElementById('f_notes').value.trim(),
       updated_at: new Date().toISOString()
     };
-    if (donationField) payload.donation_value = Number(donationField.value) || 0;
+    if (isUnset) {
+      const chosenType = document.getElementById('f_type_equipe').value;
+      if (!chosenType) { alert('Selecione o tipo (Patrocinador ou Doador) antes de salvar.'); return; }
+      payload.type = chosenType;
+      if (chosenType === 'doador' && donationField) {
+        payload.donation_value = Number(donationField.value) || 0;
+      }
+    } else if (donationField) {
+      payload.donation_value = Number(donationField.value) || 0;
+    }
     const { error } = await supabase.from('sponsors').update(payload).eq('id', s.id);
     if (error) { alert('Não foi possível salvar: ' + error.message); return; }
     await loadSponsors();
