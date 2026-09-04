@@ -55,6 +55,20 @@ function statusLabel(status, type) {
   return STATUS[status].label;
 }
 
+// Campo de pagamento: só faz sentido depois que o status é "confirmado"
+function paymentFieldHtml(status, paymentStatus) {
+  if (status !== 'confirmado') {
+    return `<p class="text-muted text-xs">O status de pagamento libera depois que o patrocinador estiver confirmado.</p>`;
+  }
+  return `
+    <label class="block text-xs text-muted mb-1.5 font-medium">Pagamento</label>
+    <select id="f_payment" class="${inputCls}">
+      <option value="nao_pago" ${paymentStatus !== 'pago' ? 'selected' : ''}>Não pago</option>
+      <option value="pago" ${paymentStatus === 'pago' ? 'selected' : ''}>Pago</option>
+    </select>
+  `;
+}
+
 // Gera o conteúdo do campo "plano ou doação" conforme o tipo escolhido
 function planOrDonationFieldHtml(type, s) {
   if (type === 'doador') {
@@ -248,6 +262,9 @@ function renderEquipe() {
         <input id="searchInput" class="${inputCls} w-52" placeholder="Buscar por nome ou empresa" value="${escapeHtml(state.search || '')}">
         <button data-filter="todos" class="chip-btn text-xs px-3 py-1.5 rounded-full border ${state.filter === 'todos' ? 'border-lineStrong text-white bg-surface' : 'border-line text-muted'}">Todos</button>
         ${Object.keys(STATUS).map(k => `<button data-filter="${k}" class="chip-btn text-xs px-3 py-1.5 rounded-full border ${state.filter === k ? 'border-lineStrong text-white bg-surface' : 'border-line text-muted'}">${STATUS[k].label}</button>`).join('')}
+        <span class="w-px h-4 bg-line mx-0.5"></span>
+        <button data-filter="pago" class="chip-btn text-xs px-3 py-1.5 rounded-full border ${state.filter === 'pago' ? 'border-lineStrong text-white bg-surface' : 'border-line text-muted'}">Pagos</button>
+        <button data-filter="nao_pago" class="chip-btn text-xs px-3 py-1.5 rounded-full border ${state.filter === 'nao_pago' ? 'border-lineStrong text-white bg-surface' : 'border-line text-muted'}">Não pagos</button>
       </div>
       ${state.profile?.role === 'coordenador' ? `<button id="addSponsorBtn" class="${btnPrimary}">+ Novo contato</button>` : ''}
     </div>
@@ -264,7 +281,16 @@ function renderEquipe() {
     const sponsorsArray = Array.isArray(state.sponsors) ? state.sponsors : [];
 
     const list = sponsorsArray.filter(s => {
-      const matchesFilter = !state.filter || state.filter === 'todos' || s.status === state.filter;
+      let matchesFilter;
+      if (!state.filter || state.filter === 'todos') {
+        matchesFilter = true;
+      } else if (state.filter === 'pago') {
+        matchesFilter = s.status === 'confirmado' && s.payment_status === 'pago';
+      } else if (state.filter === 'nao_pago') {
+        matchesFilter = s.status === 'confirmado' && s.payment_status !== 'pago';
+      } else {
+        matchesFilter = s.status === state.filter;
+      }
       const matchesSearch = !q || (s.name || '').toLowerCase().includes(q) || (s.company || '').toLowerCase().includes(q);
       return matchesFilter && matchesSearch;
     });
@@ -305,7 +331,7 @@ function renderEquipe() {
   document.getElementById('addSponsorBtn')?.addEventListener('click', () => {
     state.editingSponsor = {
       id: null, name: '', company: '', phone: '', email: '',
-      status: 'nao_contatado', plan_id: '', type: '', donation_value: null,
+      status: 'nao_contatado', plan_id: '', type: '', donation_value: null, payment_status: 'nao_pago',
       responsible: state.profile?.name || '', notes: ''
     };
     render();
@@ -315,13 +341,15 @@ function renderEquipe() {
 
 function sponsorRowHtml(s, isCoord) {
   const st = STATUS[s.status];
+  const isPaid = s.status === 'confirmado' && s.payment_status === 'pago';
   return `
     <div data-id="${s.id}" class="sponsor-row bg-surface border border-line rounded-xl p-4 cursor-pointer hover:border-lineStrong transition-colors">
       <div class="flex justify-between items-center gap-3">
         <div>
           <div class="flex items-center gap-2">
-            <div class="font-semibold text-sm">${escapeHtml(s.name)}</div>
-            <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded-full whitespace-nowrap ${!s.type ? 'text-muted bg-surface2' : s.type === 'doador' ? 'text-gold bg-gold/15' : 'text-slate bg-slate/15'}">${!s.type ? 'Tipo a definir' : s.type === 'doador' ? 'Doador' : 'Patrocinador'}</span>
+            <div class="font-semibold text-sm ${isPaid ? 'text-green' : ''}">${escapeHtml(s.name)}</div>
+            <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded-full whitespace-nowrap ${!s.type ? 'text-muted bg-surface2' : s.type === 'doador' ? 'text-gold bg-gold/15' : 'text-green bg-green/15'}">${!s.type ? 'Tipo a definir' : s.type === 'doador' ? 'Doador' : 'Patrocinador'}</span>
+            ${s.status === 'confirmado' ? `<span class="text-[10px] font-semibold px-1.5 py-0.5 rounded-full whitespace-nowrap ${isPaid ? 'text-green bg-green/15' : 'text-amber bg-amber/15'}">${isPaid ? 'Pago' : 'Pendente'}</span>` : ''}
           </div>
           <div class="text-muted text-xs mt-0.5">${escapeHtml(s.company)}</div>
         </div>
@@ -385,6 +413,9 @@ function renderModalCoord(s) {
           ${Object.keys(STATUS).map(k => `<option value="${k}" ${s.status === k ? 'selected' : ''}>${statusLabel(k, s.type)}</option>`).join('')}
         </select>
       </div>
+      <div id="paymentField" class="mb-3">
+        ${paymentFieldHtml(s.status, s.payment_status)}
+      </div>
       <div class="mb-3"><label class="block text-xs text-muted mb-1.5 font-medium">Tipo</label>
         <select id="f_type" class="${inputCls}">
           <option value="" ${!s.type ? 'selected' : ''}>A definir (equipe escolhe depois)</option>
@@ -418,6 +449,10 @@ function renderModalCoord(s) {
     const statusSelect = document.getElementById('f_status');
     const currentStatus = statusSelect.value;
     statusSelect.innerHTML = Object.keys(STATUS).map(k => `<option value="${k}" ${currentStatus === k ? 'selected' : ''}>${statusLabel(k, e.target.value)}</option>`).join('');
+    document.getElementById('paymentField').innerHTML = paymentFieldHtml(statusSelect.value, s.payment_status);
+  });
+  document.getElementById('f_status').addEventListener('change', e => {
+    document.getElementById('paymentField').innerHTML = paymentFieldHtml(e.target.value, s.payment_status);
   });
   if (!isNew) document.getElementById('deleteBtn').addEventListener('click', async () => {
     const { error } = await supabase.from('sponsors').delete().eq('id', s.id);
@@ -429,11 +464,14 @@ function renderModalCoord(s) {
     const name = document.getElementById('f_name').value.trim();
     if (!name) { alert('Informe o nome do contato.'); return; }
     const type = document.getElementById('f_type').value;
+    const status = document.getElementById('f_status').value;
+    const paymentField = document.getElementById('f_payment');
     const payload = {
       name,
       company: document.getElementById('f_company').value.trim(),
       phone: document.getElementById('f_phone').value.trim(),
-      status: document.getElementById('f_status').value,
+      status,
+      payment_status: (status === 'confirmado' && paymentField) ? paymentField.value : 'nao_pago',
       type: type || null,
       plan_id: type === 'patrocinador' ? (document.getElementById('f_plan').value || null) : null,
       donation_value: type === 'doador' ? (Number(document.getElementById('f_donation').value) || 0) : null,
@@ -475,6 +513,7 @@ function renderModalEquipe(s) {
       <div class="bg-surface2 border border-line rounded-lg p-3 mb-4 space-y-1.5 text-xs text-muted">
         ${(!isUnset && !isDoador) ? `<div>Plano: <span class="text-white">${escapeHtml(planName(s.plan_id))} — ${fmtMoney(planValue(s.plan_id))}</span></div>` : ''}
         ${(isDoador && isLocked) ? `<div>Valor da doação: <span class="text-white">${fmtMoney(s.donation_value)}</span></div>` : ''}
+        ${isLocked ? `<div>Pagamento: <span class="${s.payment_status === 'pago' ? 'text-green' : 'text-amber'}">${s.payment_status === 'pago' ? 'Pago' : 'Pendente'}</span></div>` : ''}
         ${s.phone ? `<div>Telefone: <span class="text-white">${escapeHtml(s.phone)}</span></div>` : ''}
         ${s.responsible ? `<div>Responsável: <span class="text-white">${escapeHtml(s.responsible)}</span></div>` : ''}
       </div>
